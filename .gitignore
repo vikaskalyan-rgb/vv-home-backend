@@ -1,5 +1,3 @@
 target/ 
 .idea/ 
 *.class 
-application.properties 
-src/main/resources/application.properties 
