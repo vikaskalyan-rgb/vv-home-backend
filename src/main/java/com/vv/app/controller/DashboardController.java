@@ -53,7 +53,7 @@ public class DashboardController {
 
         // Milk
         YearMonth ym = YearMonth.of(today.getYear(), today.getMonthValue());
-        List<MilkLog> milkLogs = milkLogRepo.findByDateBetweenOrderByDate(ym.atDay(1), ym.atEndOfMonth());
+        List<MilkLog> milkLogs = milkLogRepo.findByDateBetween(ym.atDay(1), ym.atEndOfMonth());
         MilkSettings ms = milkSettingsRepo.findById(1L).orElse(new MilkSettings());
         int totalPackets = milkLogs.stream()
                 .filter(MilkLog::isDelivered)
@@ -62,7 +62,7 @@ public class DashboardController {
         BigDecimal milkCost = ms.getPricePerPacket().multiply(BigDecimal.valueOf(totalPackets));
 
         // Maid
-        List<MaidLog> maidLogs   = maidLogRepo.findByDateBetweenOrderByDate(monthStart, monthEnd);
+        List<MaidLog> maidLogs   = maidLogRepo.findByDateBetween(monthStart, monthEnd);
         long maidPresent = maidLogs.stream().filter(MaidLog::isPresent).count();
         long maidAbsent  = maidLogs.stream().filter(l -> !l.isPresent()).count();
 
