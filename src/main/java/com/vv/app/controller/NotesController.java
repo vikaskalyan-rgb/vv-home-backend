@@ -19,9 +19,12 @@ public class NotesController {
     @Autowired private NoteRepository noteRepo;
     @Autowired private TodoItemRepository todoRepo;
 
-    // ── Notes ──
+    // ── Notes ──────────────────────────────────────────
+
     @GetMapping
-    public List<Note> getNotes() { return noteRepo.findAllByOrderByUpdatedAtDesc(); }
+    public List<Note> getNotes() {
+        return noteRepo.findAllByOrderByUpdatedAtDesc();
+    }
 
     @PostMapping
     public Note createNote(@RequestBody Map<String, Object> body) {
@@ -49,9 +52,12 @@ public class NotesController {
         return ResponseEntity.ok().build();
     }
 
-    // ── Todos ──
+    // ── Todos ───────────────────────────────────────────
+
     @GetMapping("/todos")
-    public List<TodoItem> getTodos() { return todoRepo.findAllByOrderByCreatedAtAsc(); }
+    public List<TodoItem> getTodos() {
+        return todoRepo.findAllByOrderByCreatedAtAsc();
+    }
 
     @PostMapping("/todos")
     public TodoItem createTodo(@RequestBody Map<String, Object> body) {
@@ -74,9 +80,11 @@ public class NotesController {
         return ResponseEntity.ok().build();
     }
 
-    @DeleteMapping("/todos/clear-done")
+    // Clear done — separate path to avoid conflict with /{id}
+    @DeleteMapping("/todos/done")
     public ResponseEntity<?> clearDone() {
-        todoRepo.findAllByOrderByCreatedAtAsc().stream()
+        List<TodoItem> all = todoRepo.findAllByOrderByCreatedAtAsc();
+        all.stream()
                 .filter(TodoItem::isDone)
                 .forEach(todoRepo::delete);
         return ResponseEntity.ok().build();

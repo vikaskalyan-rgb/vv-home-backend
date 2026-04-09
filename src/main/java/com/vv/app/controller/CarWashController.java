@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/api/carwash")
@@ -24,18 +25,29 @@ public class CarWashController {
     }
 
     @PostMapping
-    public CarWashLog save(@RequestBody Map<String, Object> body) {
-        LocalDate date = LocalDate.parse((String) body.get("date"));
-        CarWashLog log = repo.findByDate(date).orElse(new CarWashLog());
-        log.setDate(date);
-        log.setStatus((String) body.get("status"));
-        return repo.save(log);
+    public ResponseEntity<?> save(@RequestBody Map<String, Object> body) {
+        try {
+            LocalDate date = LocalDate.parse((String) body.get("date"));
+            String status  = (String) body.get("status");
+
+            Optional<CarWashLog> existing = repo.findByDate(date);
+            CarWashLog log = existing.orElse(new CarWashLog());
+            log.setDate(date);
+            log.setStatus(status);
+            return ResponseEntity.ok(repo.save(log));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(e.getMessage());
+        }
     }
 
     @DeleteMapping
     public ResponseEntity<?> deleteByDate(@RequestBody Map<String, Object> body) {
-        LocalDate date = LocalDate.parse((String) body.get("date"));
-        repo.findByDate(date).ifPresent(repo::delete);
-        return ResponseEntity.ok().build();
+        try {
+            LocalDate date = LocalDate.parse((String) body.get("date"));
+            repo.findByDate(date).ifPresent(repo::delete);
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(e.getMessage());
+        }
     }
 }
