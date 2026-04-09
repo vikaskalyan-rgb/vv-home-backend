@@ -9,8 +9,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/notes")
@@ -23,16 +25,25 @@ public class NotesController {
 
     @GetMapping
     public List<Note> getNotes() {
-        return noteRepo.findAllByOrderByUpdatedAtDesc();
+        return noteRepo.findAll().stream()
+                .sorted(Comparator.comparing(Note::getUpdatedAt,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .collect(Collectors.toList());
     }
 
     @PostMapping
-    public Note createNote(@RequestBody Map<String, Object> body) {
-        Note n = new Note();
-        n.setTitle((String) body.get("title"));
-        n.setBody((String) body.get("body"));
-        n.setColor((String) body.getOrDefault("color", "#fdf8fa"));
-        return noteRepo.save(n);
+    public ResponseEntity<?> createNote(@RequestBody Map<String, Object> body) {
+        try {
+            Note n = new Note();
+            n.setTitle((String) body.get("title"));
+            n.setBody((String) body.get("body"));
+            n.setColor((String) body.getOrDefault("color", "#fdf8fa"));
+            n.setCreatedAt(LocalDateTime.now());
+            n.setUpdatedAt(LocalDateTime.now());
+            return ResponseEntity.ok(noteRepo.save(n));
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError().body(ex.getMessage());
+        }
     }
 
     @PutMapping("/{id}")
@@ -56,14 +67,23 @@ public class NotesController {
 
     @GetMapping("/todos")
     public List<TodoItem> getTodos() {
-        return todoRepo.findAllByOrderByCreatedAtAsc();
+        return todoRepo.findAll().stream()
+                .sorted(Comparator.comparing(TodoItem::getCreatedAt,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
+                .collect(Collectors.toList());
     }
 
     @PostMapping("/todos")
-    public TodoItem createTodo(@RequestBody Map<String, Object> body) {
-        TodoItem t = new TodoItem();
-        t.setText((String) body.get("text"));
-        return todoRepo.save(t);
+    public ResponseEntity<?> createTodo(@RequestBody Map<String, Object> body) {
+        try {
+            TodoItem t = new TodoItem();
+            t.setText((String) body.get("text"));
+            t.setDone(false);
+            t.setCreatedAt(LocalDateTime.now());
+            return ResponseEntity.ok(todoRepo.save(t));
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError().body(ex.getMessage());
+        }
     }
 
     @PatchMapping("/todos/{id}/toggle")
@@ -80,11 +100,9 @@ public class NotesController {
         return ResponseEntity.ok().build();
     }
 
-    // Clear done — separate path to avoid conflict with /{id}
     @DeleteMapping("/todos/done")
     public ResponseEntity<?> clearDone() {
-        List<TodoItem> all = todoRepo.findAllByOrderByCreatedAtAsc();
-        all.stream()
+        todoRepo.findAll().stream()
                 .filter(TodoItem::isDone)
                 .forEach(todoRepo::delete);
         return ResponseEntity.ok().build();

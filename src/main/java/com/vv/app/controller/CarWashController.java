@@ -19,24 +19,28 @@ public class CarWashController {
     @Autowired private CarWashLogRepository repo;
 
     @GetMapping
-    public List<CarWashLog> getByMonth(@RequestParam int month, @RequestParam int year) {
-        YearMonth ym = YearMonth.of(year, month);
-        return repo.findByDateBetweenOrderByDate(ym.atDay(1), ym.atEndOfMonth());
+    public ResponseEntity<?> getByMonth(@RequestParam int month, @RequestParam int year) {
+        try {
+            YearMonth ym = YearMonth.of(year, month);
+            List<CarWashLog> logs = repo.findByDateBetween(ym.atDay(1), ym.atEndOfMonth());
+            return ResponseEntity.ok(logs);
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError().body(ex.getMessage());
+        }
     }
 
     @PostMapping
     public ResponseEntity<?> save(@RequestBody Map<String, Object> body) {
         try {
-            LocalDate date = LocalDate.parse((String) body.get("date"));
-            String status  = (String) body.get("status");
-
+            LocalDate date  = LocalDate.parse((String) body.get("date"));
+            String   status = (String) body.get("status");
             Optional<CarWashLog> existing = repo.findByDate(date);
             CarWashLog log = existing.orElse(new CarWashLog());
             log.setDate(date);
             log.setStatus(status);
             return ResponseEntity.ok(repo.save(log));
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().body(e.getMessage());
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError().body(ex.getMessage());
         }
     }
 
@@ -46,8 +50,8 @@ public class CarWashController {
             LocalDate date = LocalDate.parse((String) body.get("date"));
             repo.findByDate(date).ifPresent(repo::delete);
             return ResponseEntity.ok().build();
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().body(e.getMessage());
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError().body(ex.getMessage());
         }
     }
 }

@@ -11,11 +11,13 @@ public class CarWashLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false)
     private LocalDate date;
 
     @Column(nullable = false)
-    private String status; // "present" or "absent"
+    private String status;
+
+    public CarWashLog() {}
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }

@@ -7,8 +7,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/passwords")
@@ -18,18 +20,27 @@ public class PasswordController {
 
     @GetMapping
     public List<PasswordEntry> getAll() {
-        return repo.findAllByOrderByUpdatedAtDesc();
+        return repo.findAll().stream()
+                .sorted(Comparator.comparing(PasswordEntry::getUpdatedAt,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .collect(Collectors.toList());
     }
 
     @PostMapping
-    public PasswordEntry create(@RequestBody Map<String, Object> body) {
-        PasswordEntry e = new PasswordEntry();
-        e.setTitle((String) body.get("title"));
-        e.setUsername((String) body.get("username"));
-        e.setPassword((String) body.get("password"));
-        e.setCategory((String) body.getOrDefault("category", "Other"));
-        e.setNotes((String) body.get("notes"));
-        return repo.save(e);
+    public ResponseEntity<?> create(@RequestBody Map<String, Object> body) {
+        try {
+            PasswordEntry e = new PasswordEntry();
+            e.setTitle((String) body.get("title"));
+            e.setUsername((String) body.get("username"));
+            e.setPassword((String) body.get("password"));
+            e.setCategory((String) body.getOrDefault("category", "Other"));
+            e.setNotes((String) body.get("notes"));
+            e.setCreatedAt(LocalDateTime.now());
+            e.setUpdatedAt(LocalDateTime.now());
+            return ResponseEntity.ok(repo.save(e));
+        } catch (Exception ex) {
+            return ResponseEntity.internalServerError().body(ex.getMessage());
+        }
     }
 
     @PutMapping("/{id}")

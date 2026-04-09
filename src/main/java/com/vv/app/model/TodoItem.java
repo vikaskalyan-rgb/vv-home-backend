@@ -17,7 +17,11 @@ public class TodoItem {
     private boolean done = false;
 
     @Column(name = "created_at")
-    private LocalDateTime createdAt = LocalDateTime.now();
+    private LocalDateTime createdAt;
+
+    public TodoItem() {
+        this.createdAt = LocalDateTime.now();
+    }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -26,5 +30,5 @@ public class TodoItem {
     public boolean isDone() { return done; }
     public void setDone(boolean done) { this.done = done; }
     public LocalDateTime getCreatedAt() { return createdAt; }
-    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    public void setCreatedAt(LocalDateTime v) { this.createdAt = v; }
 }
