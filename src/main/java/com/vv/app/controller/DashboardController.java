@@ -14,9 +14,8 @@ import com.vv.app.repository.MilkLogRepository;
 import com.vv.app.repository.MilkSettingsRepository;
 import com.vv.app.repository.SavingsGoalRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -31,27 +30,41 @@ import java.util.Map;
 @RequestMapping("/api/dashboard")
 public class DashboardController {
 
-    @Autowired private ExpenseRepository expenseRepo;
-    @Autowired private IncomeRepository incomeRepo;
+    @Autowired private ExpenseRepository    expenseRepo;
+    @Autowired private IncomeRepository     incomeRepo;
     @Autowired private SavingsGoalRepository savingsRepo;
-    @Autowired private BillRepository billRepo;
-    @Autowired private MilkLogRepository milkLogRepo;
+    @Autowired private BillRepository       billRepo;
+    @Autowired private MilkLogRepository    milkLogRepo;
     @Autowired private MilkSettingsRepository milkSettingsRepo;
-    @Autowired private MaidLogRepository maidLogRepo;
+    @Autowired private MaidLogRepository    maidLogRepo;
 
     @GetMapping
-    public Map<String, Object> getDashboard() {
+    public Map<String, Object> getDashboard(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+
         LocalDate today = LocalDate.now();
-        LocalDate monthStart = today.with(TemporalAdjusters.firstDayOfMonth());
-        LocalDate monthEnd   = today.with(TemporalAdjusters.lastDayOfMonth());
 
-        // Income & Expenses
-        BigDecimal totalIncome    = incomeRepo.sumByDateRange(monthStart, monthEnd);
-        BigDecimal totalExpenses  = expenseRepo.sumByDateRange(monthStart, monthEnd);
-        BigDecimal vikasExpenses  = expenseRepo.sumByPersonAndDateRange("Vikas", monthStart, monthEnd);
-        BigDecimal varshaExpenses = expenseRepo.sumByPersonAndDateRange("Varsha", monthStart, monthEnd);
+        // Default to current month if no range provided
+        LocalDate rangeStart = (from != null) ? from : today.with(TemporalAdjusters.firstDayOfMonth());
+        LocalDate rangeEnd   = (to   != null) ? to   : today.with(TemporalAdjusters.lastDayOfMonth());
 
-        // Milk
+        // ── Income per person ──
+        BigDecimal vikasIncome  = incomeRepo.sumByPersonAndDateRange("Vikas",  rangeStart, rangeEnd);
+        BigDecimal varshaIncome = incomeRepo.sumByPersonAndDateRange("Varsha", rangeStart, rangeEnd);
+        // Use direct sum for total (handles entries with null/mismatched person)
+        BigDecimal totalIncome  = incomeRepo.sumByDateRange(rangeStart, rangeEnd);
+
+        // ── Expenses per person ──
+        BigDecimal vikasExpenses  = expenseRepo.sumByPersonAndDateRange("Vikas",  rangeStart, rangeEnd);
+        BigDecimal varshaExpenses = expenseRepo.sumByPersonAndDateRange("Varsha", rangeStart, rangeEnd);
+        BigDecimal totalExpenses  = vikasExpenses.add(varshaExpenses);
+
+        // ── Per-person savings ──
+        BigDecimal vikasSavings  = vikasIncome.subtract(vikasExpenses);
+        BigDecimal varshaSavings = varshaIncome.subtract(varshaExpenses);
+
+        // ── Milk (always current month for billing accuracy) ──
         YearMonth ym = YearMonth.of(today.getYear(), today.getMonthValue());
         List<MilkLog> milkLogs = milkLogRepo.findByDateBetween(ym.atDay(1), ym.atEndOfMonth());
         MilkSettings ms = milkSettingsRepo.findById(1L).orElse(new MilkSettings());
@@ -61,12 +74,12 @@ public class DashboardController {
                 .sum();
         BigDecimal milkCost = ms.getPricePerPacket().multiply(BigDecimal.valueOf(totalPackets));
 
-        // Maid
-        List<MaidLog> maidLogs   = maidLogRepo.findByDateBetween(monthStart, monthEnd);
+        // ── Maid (within range) ──
+        List<MaidLog> maidLogs = maidLogRepo.findByDateBetween(rangeStart, rangeEnd);
         long maidPresent = maidLogs.stream().filter(MaidLog::isPresent).count();
         long maidAbsent  = maidLogs.stream().filter(l -> !l.isPresent()).count();
 
-        // Savings goals
+        // ── Savings goals ──
         List<SavingsGoal> goals = savingsRepo.findAll();
         List<Map<String, Object>> savingsGoals = goals.stream().map(g -> {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -76,11 +89,11 @@ public class DashboardController {
             return m;
         }).toList();
 
-        // Recent expenses (last 4)
-        List<Expense> recent = expenseRepo.findAllByOrderByDateDescCreatedAtDesc()
-                .stream().limit(4).toList();
+        // ── Recent expenses (within range, last 5) ──
+        List<Expense> recent = expenseRepo.findByDateRange(rangeStart, rangeEnd)
+                .stream().limit(5).toList();
 
-        // Upcoming bills (unpaid, soonest first)
+        // ── Upcoming bills (always show regardless of range) ──
         List<Map<String, Object>> billSummary = billRepo.findAllByOrderByDueDateAsc()
                 .stream()
                 .filter(b -> !b.isPaid())
@@ -96,17 +109,27 @@ public class DashboardController {
                 }).toList();
 
         Map<String, Object> result = new LinkedHashMap<>();
+        // Totals
         result.put("totalIncome",     totalIncome);
         result.put("totalExpenses",   totalExpenses);
-        result.put("totalSavings",    totalIncome.subtract(totalExpenses).max(BigDecimal.ZERO));
+        result.put("totalSavings",    totalIncome.subtract(totalExpenses));
+        // Vikas
+        result.put("vikasIncome",     vikasIncome);
         result.put("vikasExpenses",   vikasExpenses);
+        result.put("vikasSavings",    vikasSavings);
+        // Varsha
+        result.put("varshaIncome",    varshaIncome);
         result.put("varshaExpenses",  varshaExpenses);
+        result.put("varshaSavings",   varshaSavings);
+        // Other
         result.put("milkThisMonth",   milkCost);
         result.put("maidDaysPresent", maidPresent);
         result.put("maidDaysAbsent",  maidAbsent);
         result.put("savingsGoals",    savingsGoals);
         result.put("recentExpenses",  recent);
         result.put("upcomingBills",   billSummary);
+        result.put("rangeStart",      rangeStart.toString());
+        result.put("rangeEnd",        rangeEnd.toString());
         return result;
     }
 }
